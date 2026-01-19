@@ -1,0 +1,267 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jungle Pinball</title>
+<style>
+    body {
+        margin: 0;
+        background: url('https://example.com/jungle-background.jpg') no-repeat center center fixed;
+        background-size: cover;
+        font-family: 'Arial', sans-serif;
+        color: #fff;
+        text-align: center;
+    }
+    #startScreen, #gameOverScreen {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.7);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        z-index: 10;
+    }
+    button {
+        padding: 15px 30px;
+        font-size: 18px;
+        background: #4caf50;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        margin-top: 20px;
+    }
+    canvas {
+        display: block;
+        margin: 50px auto;
+        background: rgba(0, 0, 0, 0.3);
+        border: 5px solid #2e7d32;
+        border-radius: 10px;
+    }
+    #score {
+        font-size: 24px;
+        margin-top: 10px;
+    }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+    <h1>🌴 Jungle Pinball 🌴</h1>
+    <p>Hit vines and animals to score points! Collect power-ups for bonuses!</p>
+    <button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="gameOverScreen" style="display:none;">
+    <h1>Game Over!</h1>
+    <p>Your Score: <span id="finalScore"></span></p>
+    <button onclick="restartGame()">Restart</button>
+</div>
+
+<canvas id="pinball" width="500" height="700"></canvas>
+<div id="score">Score: 0 | Lives: 1</div>
+
+<script>
+const canvas = document.getElementById('pinball');
+const ctx = canvas.getContext('2d');
+
+let ball, paddle, score, bumpers, vines, powerUps;
+let lives, gameRunning = false;
+
+function initGame() {
+    ball = { x: 250, y: 350, radius: 10, dx: 3, dy: -3 };
+    paddle = { x: 200, y: 650, width: 100, height: 10 };
+    score = 0;
+    lives = 1;
+
+    bumpers = [
+        { x: 100, y: 200, radius: 20, type: 'monkey', dx: 2 },
+        { x: 300, y: 150, radius: 20, type: 'drum', dx: -2 }
+    ];
+
+    vines = [
+        { x: 200, y: 300, width: 10, height: 80, dy: 1 },
+        { x: 350, y: 400, width: 10, height: 80, dy: -1 }
+    ];
+
+    powerUps = [
+        { x: 150, y: 250, radius: 15, type: 'speed' },
+        { x: 400, y: 350, radius: 15, type: 'life' }
+    ];
+
+    updateScoreDisplay();
+}
+
+function updateScoreDisplay() {
+    document.getElementById('score').textContent = `Score: ${score} | Lives: ${lives}`;
+}
+
+function drawBall() {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffeb3b';
+    ctx.fill();
+    ctx.closePath();
+}
+
+function drawPaddle() {
+    ctx.beginPath();
+    ctx.rect(paddle.x, paddle.y, paddle.width, paddle.height);
+    ctx.fillStyle = '#4caf50';
+    ctx.fill();
+    ctx.closePath();
+}
+
+function drawBumpers() {
+    bumpers.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = b.type === 'monkey' ? '#795548' : '#ff5722';
+        ctx.fill();
+        ctx.closePath();
+    });
+}
+
+function drawVines() {
+    vines.forEach(v => {
+        ctx.beginPath();
+        ctx.rect(v.x, v.y, v.width, v.height);
+        ctx.fillStyle = '#388e3c';
+        ctx.fill();
+        ctx.closePath();
+    });
+}
+
+function drawPowerUps() {
+    powerUps.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = p.type === 'speed' ? '#03a9f4' : '#ffeb3b';
+        ctx.fill();
+        ctx.closePath();
+    });
+}
+
+function updateBumpers() {
+    bumpers.forEach(b => {
+        b.x += b.dx;
+        if (b.x < 50 || b.x > canvas.width - 50) b.dx *= -1;
+    });
+}
+
+function updateVines() {
+    vines.forEach(v => {
+        v.y += v.dy;
+        if (v.y < 250 || v.y > 450) v.dy *= -1;
+    });
+}
+
+function checkCollisions() {
+    // Bumper collision
+    bumpers.forEach(b => {
+        let dx = ball.x - b.x;
+        let dy = ball.y - b.y;
+        let distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < ball.radius + b.radius) {
+            ball.dy *= -1;
+            score += 15;
+            updateScoreDisplay();
+        }
+    });
+
+    // Vine collision
+    vines.forEach(v => {
+        if (ball.x > v.x && ball.x < v.x + v.width &&
+            ball.y > v.y && ball.y < v.y + v.height) {
+            ball.dy *= -1;
+            score += 10;
+            updateScoreDisplay();
+        }
+    });
+
+    // Power-up collision
+    powerUps = powerUps.filter(p => {
+        let dx = ball.x - p.x;
+        let dy = ball.y - p.y;
+        let distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < ball.radius + p.radius) {
+            if (p.type === 'speed') {
+                ball.dx *= 1.5;
+                ball.dy *= 1.5;
+            } else if (p.type === 'life') {
+                lives += 1;
+            }
+            updateScoreDisplay();
+            return false; // remove collected power-up
+        }
+        return true;
+    });
+}
+
+function draw() {
+    if (!gameRunning) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawBall();
+    drawPaddle();
+    drawBumpers();
+    drawVines();
+    drawPowerUps();
+
+    ball.x += ball.dx;
+    ball.y += ball.dy;
+
+    // Bounce off walls
+    if (ball.x + ball.radius > canvas.width || ball.x - ball.radius < 0) ball.dx *= -1;
+    if (ball.y - ball.radius < 0) ball.dy *= -1;
+
+    // Paddle collision
+    if (ball.y + ball.radius > paddle.y &&
+        ball.x > paddle.x && ball.x < paddle.x + paddle.width) {
+        ball.dy *= -1;
+    }
+
+    updateBumpers();
+    updateVines();
+    checkCollisions();
+
+    // Game over logic
+    if (ball.y + ball.radius > canvas.height) {
+        if (lives > 1) {
+            lives -= 1;
+            ball.x = 250; ball.y = 350; ball.dx = 3; ball.dy = -3;
+            updateScoreDisplay();
+        } else {
+            gameRunning = false;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOverScreen').style.display = 'flex';
+        }
+    }
+
+    requestAnimationFrame(draw);
+}
+
+document.addEventListener('mousemove', (e) => {
+    let rect = canvas.getBoundingClientRect();
+    paddle.x = e.clientX - rect.left - paddle.width / 2;
+});
+
+function startGame() {
+    document.getElementById('startScreen').style.display = 'none';
+    initGame();
+    gameRunning = true;
+    draw();
+}
+
+function restartGame() {
+    document.getElementById('gameOverScreen').style.display = 'none';
+    initGame();
+    gameRunning = true;
+    draw();
+}
+</script>
+</body>
+</html>
